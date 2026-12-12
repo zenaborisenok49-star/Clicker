@@ -1,113 +1,234 @@
-import tkinter as tk, time, random, threading
+import math
+import array
+import pygame
+
+pygame.init()
 try:
-    import winsound; SND = True
+    pygame.mixer.init(frequency=44100, size=-16, channels=1, buffer=256)
+    SOUND_AVAILABLE = True
 except Exception:
-    SND = False
-RES = [(720,1610,"720x1610"),(640,480,"640x480 (4:3)"),(800,600,"800x600 (4:3)"),(1024,768,"1024x768 (4:3)"),(1280,960,"1280x960 (4:3)"),(1920,1080,"1920x1080 (Full HD)")]
-class App:
-    def __init__(self, r):
-        self.r = r; r.title("F-Token Clicker 4:3"); self.ri = 0; r.geometry("720x1610"); r.configure(bg="#b86b00")
-        self.sc, self.cl, self.pw, self.au, self.lv, self.xp, self.xn, self.pc, self.ac = 0.0, 0, 1, 0, 1, 0, 25, 15, 50
-        self.snd, self.cs, self.ps, self.ft, self.fr, self.lt, self.fps = True, 1.0, 1.0, [], 0, time.perf_counter(), 60
-        self.cv = tk.Canvas(r, bg="#c47400", highlightthickness=0); self.cv.pack(fill="both", expand=True)
-        self.cv.bind("<Button-1>", self.clk); self.cv.bind("<Configure>", self.rsz)
-        self.lw, self.lh, self.dirty, self.lat = 0, 0, True, time.perf_counter()
-        self.build(); self.loop()
-    def beep(self, k):
-        if not self.snd or not SND: return
-        def f():
-            try:
-                if k == 1: winsound.Beep(450, 28)
-                elif k == 2: winsound.Beep(650, 55)
-                else: winsound.Beep(520, 60); winsound.Beep(780, 90)
-            except Exception: pass
-        threading.Thread(target=f, daemon=True).start()
-    def fmt(self, v): return f"{int(v):,}".replace(",", " ")
-    def rsz(self, e):
-        if e.width != self.lw or e.height != self.lh: self.build()
-    def build(self):
-        w, h = max(320, self.cv.winfo_width()), max(400, self.cv.winfo_height()); self.lw, self.lh = w, h
-        sf = max(0.7, min(1.5, min(w / 500.0, h / 800.0))); self.sf = sf; self.cv.delete("all"); self.ft.clear()
-        p, dg, fw, fh = int(14 * sf), "#3d2400", int(72 * sf), int(34 * sf)
-        self.cv.create_rectangle(p, p, p + fw, p + fh, fill="#ffe196", outline=dg, width=2)
-        self.i_fps = self.cv.create_text(p + fw // 2, p + fh // 2, text="60", font=("Arial", int(16 * sf), "bold"), fill=dg)
-        sx, sw = p + fw + 8, int(62 * sf); self.bs = (sx, p, sx + sw, p + fh)
-        self.i_sr = self.cv.create_rectangle(*self.bs, fill="#ffd24c" if self.snd else "#b98732", outline=dg, width=2)
-        self.i_st = self.cv.create_text(sx + sw // 2, p + fh // 2, text="ЗВУК" if self.snd else "ВЫКЛ", font=("Arial", int(11 * sf), "bold"), fill=dg)
-        rw = int(180 * sf); self.br = (w - p - rw, p, w - p, p + fh)
-        self.cv.create_rectangle(*self.br, fill="#ffd24c", outline=dg, width=2)
-        self.cv.create_text(w - p - rw // 2, p + fh // 2, text=RES[self.ri][2], font=("Arial", int(11 * sf), "bold"), fill=dg)
-        self.i_sc = self.cv.create_text(w // 2, int(74 * sf), text="0", font=("Arial", int(34 * sf), "bold"), fill=dg)
-        lw = min(w - p * 2, int(440 * sf)); lx, ly = (w - lw) // 2, int(106 * sf); self.lx, self.l_w = lx, lw
-        self.i_ll = self.cv.create_text(lx, ly, anchor="w", text="", font=("Arial", int(11 * sf), "bold"), fill=dg)
-        self.i_lr = self.cv.create_text(lx + lw, ly, anchor="e", text="", font=("Arial", int(11 * sf), "bold"), fill=dg)
-        by, bh = ly + int(12 * sf), int(12 * sf); self.by, self.bh = by, bh
-        self.cv.create_rectangle(lx, by, lx + lw, by + bh, fill="#6e3e00", outline=dg, width=2)
-        self.i_xp = self.cv.create_rectangle(lx + 1, by + 1, lx + 1, by + bh - 1, fill="#ffee6e", outline="")
-        pw, ph = min(w - p * 2, int(520 * sf)), int(132 * sf); px, py = (w - pw) // 2, h - p - ph
-        self.cv.create_rectangle(px, py, px + pw, py + ph, fill="#ffebbe", outline=dg, width=2)
-        cw, self.i_sv = pw // 3, []
-        for i, lb in enumerate(["Кликов", "За клик", "Автоклик"]):
-            cx = px + cw * i + cw // 2
-            self.cv.create_text(cx, py + int(18 * sf), text=lb, font=("Arial", int(10 * sf), "bold"), fill=dg)
-            self.i_sv.append(self.cv.create_text(cx, py + int(40 * sf), text="0", font=("Arial", int(13 * sf), "bold"), fill=dg))
-        bw, b_h = (pw - 24) // 2, int(52 * sf); b2 = py + ph - 8; b1 = b2 - b_h
-        self.bp = (px + 8, b1, px + 8 + bw, b2); self.i_bp = self.cv.create_rectangle(*self.bp, fill="#b98732", outline=dg, width=2)
-        self.cv.create_text(px + 8 + bw // 2, b1 + int(16 * sf), text="Сила +1", font=("Arial", int(11 * sf), "bold"), fill=dg)
-        self.i_pc = self.cv.create_text(px + 8 + bw // 2, b1 + int(36 * sf), text="", font=("Arial", int(10 * sf), "bold"), fill=dg)
-        bx2 = px + 16 + bw; self.ba = (bx2, b1, bx2 + bw, b2); self.i_ba = self.cv.create_rectangle(*self.ba, fill="#b98732", outline=dg, width=2)
-        self.cv.create_text(bx2 + bw // 2, b1 + int(16 * sf), text="Авто +1/с", font=("Arial", int(11 * sf), "bold"), fill=dg)
-        self.i_ac = self.cv.create_text(bx2 + bw // 2, b1 + int(36 * sf), text="", font=("Arial", int(10 * sf), "bold"), fill=dg)
-        tb = by + bh + int(14 * sf); ah = max(120, py - tb - int(14 * sf)); aw = min(w - p * 2, int(520 * sf), int(ah * 4 / 3)); arh = int(aw * 3 / 4)
-        ax, ay = (w - aw) // 2, tb + (ah - arh) // 2
-        self.cv.create_rectangle(ax, ay, ax + aw, ay + arh, fill="#e1910f", outline="#784600", width=2)
-        cx, cy = ax + aw // 2, ay + arh // 2; self.tcx, self.tcy = cx, cy; rx, ry = aw * 0.30, arh * 0.30; self.bc = (cx - rx, cy - ry, cx + rx, cy + ry)
-        self.cv.create_oval(cx - rx * 0.92, cy - ry * 0.92, cx + rx * 0.92, cy + ry * 0.92, outline="#c97a00", width=max(4, int(rx * 0.12)), tags="t")
-        self.cv.create_oval(cx - rx * 0.98, cy - ry * 0.98, cx + rx * 0.98, cy + ry * 0.98, outline="#4a2800", width=2, tags="t")
-        self.cv.create_oval(cx - rx * 0.72, cy - ry * 0.72, cx + rx * 0.72, cy + ry * 0.72, fill="#3d1e00", outline="#4a2800", width=2, tags="t")
-        for fl in [[cx, cy - ry * 1.12, cx + rx * 0.13, cy - ry * 0.55, cx - rx * 0.13, cy - ry * 0.55],[cx, cy + ry * 1.12, cx + rx * 0.13, cy + ry * 0.55, cx - rx * 0.13, cy + ry * 0.55],[cx - rx * 1.12, cy, cx - rx * 0.55, cy - ry * 0.13, cx - rx * 0.55, cy + ry * 0.13],[cx + rx * 1.12, cy, cx + rx * 0.55, cy - ry * 0.13, cx + rx * 0.55, cy + ry * 0.13]]:
-            self.cv.create_polygon(fl, fill="#eba519", outline="#4a2800", width=2, tags="t")
-        self.cv.create_oval(cx - rx * 0.62, cy - ry * 0.62, cx + rx * 0.62, cy + ry * 0.62, fill="#c97a00", outline="#4a2800", width=3, tags="t")
-        self.cv.create_oval(cx - rx * 0.52, cy - ry * 0.52, cx + rx * 0.52, cy + ry * 0.52, fill="#ffcc00", outline="#7a4200", width=2, tags="t")
-        self.cv.create_oval(cx - rx * 0.34, cy - ry * 0.36, cx - rx * 0.12, cy - ry * 0.20, fill="#fff7c2", outline="", tags="t")
-        fs = max(16, int(ry * 0.68))
-        self.cv.create_text(cx + 2, cy + 3, text="F", font=("Arial", fs, "bold"), fill="#b86b00", tags="t")
-        self.cv.create_text(cx, cy, text="F", font=("Arial", fs, "bold"), fill="#ffffff", tags="t")
-        self.ps, self.dirty = 1.0, True
-    def upd(self):
-        self.cv.itemconfig(self.i_sc, text=self.fmt(self.sc)); self.cv.itemconfig(self.i_ll, text=f"Уровень {self.lv} (x{self.lv})"); self.cv.itemconfig(self.i_lr, text=f"{self.xp} / {self.xn} кликов")
-        fw = int(self.l_w * min(1.0, self.xp / max(1, self.xn))); self.cv.coords(self.i_xp, self.lx + 1, self.by + 1, self.lx + max(1, fw), self.by + self.bh - 1)
-        self.cv.itemconfig(self.i_sv[0], text=self.fmt(self.cl)); self.cv.itemconfig(self.i_sv[1], text="+" + self.fmt(self.pw * self.lv)); self.cv.itemconfig(self.i_sv[2], text=self.fmt(self.au * self.lv) + " /с")
-        self.cv.itemconfig(self.i_bp, fill="#ffd24c" if self.sc >= self.pc else "#b98732"); self.cv.itemconfig(self.i_pc, text="Цена: " + self.fmt(self.pc))
-        self.cv.itemconfig(self.i_ba, fill="#ffd24c" if self.sc >= self.ac else "#b98732"); self.cv.itemconfig(self.i_ac, text="Цена: " + self.fmt(self.ac))
-    def hit(self, x, y, b): return b[0] <= x <= b[2] and b[1] <= y <= b[3]
-    def clk(self, e):
-        x, y = e.x, e.y
-        if self.hit(x, y, self.bs):
-            self.snd = not self.snd; self.cv.itemconfig(self.i_sr, fill="#ffd24c" if self.snd else "#b98732"); self.cv.itemconfig(self.i_st, text="ЗВУК" if self.snd else "ВЫКЛ")
-        elif self.hit(x, y, self.br):
-            self.ri = (self.ri + 1) % len(RES); self.r.geometry(f"{RES[self.ri][0]}x{RES[self.ri][1]}")
-        elif self.hit(x, y, self.bc):
-            g = self.pw * self.lv; self.sc += g; self.cl += 1; self.xp += 1; self.cs = 0.90; self.beep(1)
-            if self.xp >= self.xn: self.xp -= self.xn; self.lv += 1; self.xn = int(round(self.xn * 1.45)); self.beep(3)
-            ti = self.cv.create_text(x + random.randint(-15, 15), y - 10, text="+" + self.fmt(g), font=("Arial", int(18 * self.sf), "bold"), fill="#fff3b0")
-            self.ft.append([ti, 1.0]); self.dirty = True
-        elif self.hit(x, y, self.bp) and self.sc >= self.pc:
-            self.sc -= self.pc; self.pw += 1; self.pc = int(round(self.pc * 1.6)); self.beep(2); self.dirty = True
-        elif self.hit(x, y, self.ba) and self.sc >= self.ac:
-            self.sc -= self.ac; self.au += 1; self.ac = int(round(self.ac * 1.7)); self.beep(2); self.dirty = True
-    def loop(self):
-        now = time.perf_counter(); self.fr += 1
-        if now - self.lt >= 0.5:
-            self.fps = int(round(self.fr / (now - self.lt))); self.fr, self.lt = 0, now; self.cv.itemconfig(self.i_fps, text=str(self.fps))
-        if now - self.lat >= 0.1:
-            if self.au > 0: self.sc += (self.au * self.lv) * 0.1; self.dirty = True
-            self.lat = now
-        if abs(1.0 - self.cs) > 0.002 or abs(self.cs - self.ps) > 0.002:
-            self.cs += (1.0 - self.cs) * 0.25
-            if abs(1.0 - self.cs) <= 0.002: self.cs = 1.0
-            rt = self.cs / self.ps; self.cv.scale("t", self.tcx, self.tcy, rt, rt); self.ps = self.cs
-        for f in self.ft[:]:
-            f[1] -= 0.06
-            if f[1] <= 0: self.cv.delete(f[0]); self.ft.remove(f)
-            else: self.cv.move(f[0], 0, -4)
+    SOUND_AVAILABLE = False
+
+RESOLUTIONS = [
+    (640, 480, "640x480 (4:3)"),
+    (800, 600, "800x600 (4:3)"),
+    (1024, 768, "1024x768 (4:3)"),
+    (1280, 960, "1280x960 (4:3)"),
+    (1920, 1080, "1920x1080 (Full HD)"),
+]
+
+BG_COLOR = (204, 132, 0)
+CARD_BG = (245, 238, 220)
+BORDER_COLOR = (90, 55, 0)
+TEXT_DARK = (40, 25, 0)
+BTN_COLOR = (235, 175, 45)
+BTN_HOVER = (250, 195, 65)
+BTN_DISABLED = (180, 160, 130)
+
+def make_click_sound():
+    if not SOUND_AVAILABLE:
+        return None
+    sample_rate = 44100
+    duration = 0.035
+    n_samples = int(sample_rate * duration)
+    buf = array.array("h")
+    for i in range(n_samples):
+        t = i / sample_rate
+        env = max(0.0, 1.0 - (i / n_samples))
+        val = int(12000 * env * math.sin(2.0 * math.pi * 880.0 * t))
+        buf.append(val)
+    return pygame.mixer.Sound(buffer=buf)
+
+def render_coin_surface(size, scale_factor=1.0):
+    s = int(size * scale_factor)
+    surf = pygame.Surface((s, s), pygame.SRCALPHA)
+    cx, cy = s // 2, s // 2
+    r_outer = int(s * 0.34)
+    r_mid = int(s * 0.25)
+    r_inner = int(s * 0.19)
+
+    spike_len = int(s * 0.46)
+    spike_w = int(s * 0.055)
+    for angle_deg in (0, 90, 180, 270):
+        rad = math.radians(angle_deg)
+        perp = math.radians(angle_deg + 90)
+        tip = (cx + math.cos(rad) * spike_len, cy + math.sin(rad) * spike_len)
+        p1 = (cx + math.cos(perp) * spike_w, cy + math.sin(perp) * spike_w)
+        p2 = (cx - math.cos(perp) * spike_w, cy - math.sin(perp) * spike_w)
+        pygame.draw.polygon(surf, (230, 160, 20), [tip, p1, p2])
+        pygame.draw.polygon(surf, BORDER_COLOR, [tip, p1, p2], max(2, s // 110))
+
+    pygame.draw.circle(surf, (218, 145, 10), (cx, cy), r_outer)
+    pygame.draw.circle(surf, BORDER_COLOR, (cx, cy), r_outer, max(2, s // 90))
+    pygame.draw.circle(surf, (255, 200, 30), (cx, cy), r_mid)
+    pygame.draw.circle(surf, BORDER_COLOR, (cx, cy), r_mid, max(2, s // 100))
+    pygame.draw.circle(surf, (255, 225, 70), (cx, cy), r_inner)
+    pygame.draw.circle(surf, BORDER_COLOR, (cx, cy), r_inner, max(2, s // 110))
+
+    f_font = pygame.font.SysFont("Arial", max(16, int(s * 0.24)), bold=True)
+    f_shadow = f_font.render("F", True, (150, 95, 0))
+    f_text = f_font.render("F", True, (255, 255, 255))
+    surf.blit(f_shadow, f_shadow.get_rect(center=(cx + 2, cy + 2)))
+    surf.blit(f_text, f_text.get_rect(center=(cx, cy)))
+    return surf
+
+def fmt_num(n):
+    return f"{int(n):,}".replace(",", " ")
+
+class ClickerGame:
+    def __init__(self):
+        self.res_idx = 0
+        self.score = 0
+        self.clicks = 0
+        self.click_power = 1
+        self.auto_cps = 0
+        self.power_cost = 15
+        self.auto_cost = 50
+        self.sound_on = True
+        self.click_sound = make_click_sound()
+        self.coin_pressed_until = 0
+        self.dirty = True
+        self.setup_display()
+
+    def setup_display(self):
+        w, h, _ = RESOLUTIONS[self.res_idx]
+        self.w, self.h = w, h
+        self.screen = pygame.display.set_mode((w, h), vsync=0)
+        pygame.display.set_caption("F-Token Clicker 4:3")
+
+        sc = h / 480.0
+        self.sc = sc
+        self.font_fps = pygame.font.SysFont("Consolas", max(12, int(15 * sc)), bold=True)
+        self.font_ui = pygame.font.SysFont("Arial", max(10, int(11 * sc)), bold=True)
+        self.font_score = pygame.font.SysFont("Arial", max(20, int(28 * sc)), bold=True)
+        self.font_stat = pygame.font.SysFont("Arial", max(12, int(14 * sc)), bold=True)
+
+        self.fps_rect = pygame.Rect(int(12 * sc), int(10 * sc), int(58 * sc), int(24 * sc))
+        self.sound_rect = pygame.Rect(int(76 * sc), int(10 * sc), int(54 * sc), int(24 * sc))
+        self.res_rect = pygame.Rect(w - int(155 * sc), int(10 * sc), int(143 * sc), int(24 * sc))
+
+        box_size = int(210 * sc)
+        self.coin_box = pygame.Rect((w - box_size) // 2, int(130 * sc), box_size, box_size)
+        self.coin_normal = render_coin_surface(box_size, 1.0)
+        self.coin_small = render_coin_surface(box_size, 0.93)
+
+        panel_w = int(310 * sc)
+        panel_h = int(102 * sc)
+        px = (w - panel_w) // 2
+        py = h - panel_h - int(14 * sc)
+        self.panel_rect = pygame.Rect(px, py, panel_w, panel_h)
+
+        btn_w = (panel_w - int(30 * sc)) // 2
+        btn_h = int(34 * sc)
+        by = py + panel_h - btn_h - int(10 * sc)
+        self.btn_power = pygame.Rect(px + int(10 * sc), by, btn_w, btn_h)
+        self.btn_auto = pygame.Rect(px + panel_w - btn_w - int(10 * sc), by, btn_w, btn_h)
+
+        self.dirty = True
+
+    def get_level_info(self):
+        level = 1 + self.clicks // 25
+        mult = 2 ** min(level - 1, 20)
+        prog = self.clicks % 25
+        return level, mult, prog, 25
+
+    def handle_click(self, pos):
+        if self.coin_box.collidepoint(pos):
+            _, mult, _, _ = self.get_level_info()
+            self.score += self.click_power * mult
+            self.clicks += 1
+            self.coin_pressed_until = pygame.time.get_ticks() + 65
+            if self.sound_on and self.click_sound:
+                self.click_sound.play()
+            self.dirty = True
+        elif self.sound_rect.collidepoint(pos):
+            self.sound_on = not self.sound_on
+            self.dirty = True
+        elif self.res_rect.collidepoint(pos):
+            self.res_idx = (self.res_idx + 1) % len(RESOLUTIONS)
+            self.setup_display()
+        elif self.btn_power.collidepoint(pos) and self.score >= self.power_cost:
+            self.score -= self.power_cost
+            self.click_power += 1
+            self.power_cost = int(self.power_cost * 1.45)
+            self.dirty = True
+        elif self.btn_auto.collidepoint(pos) and self.score >= self.auto_cost:
+            self.score -= self.auto_cost
+            self.auto_cps += 1
+            self.auto_cost = int(self.auto_cost * 1.55)
+            self.dirty = True
+
+    def draw_box(self, rect, fill, border=BORDER_COLOR, radius=4):
+        pygame.draw.rect(self.screen, fill, rect, border_radius=radius)
+        pygame.draw.rect(self.screen, border, rect, max(1, int(1.5 * self.sc)), border_radius=radius)
+
+    def draw_full_ui(self, fps_val):
+        sc = self.sc
+        self.screen.fill(BG_COLOR)
+
+        # Верхние кнопки
+        self.draw_box(self.fps_rect, CARD_BG)
+        fps_txt = self.font_fps.render(str(fps_val), True, TEXT_DARK)
+        self.screen.blit(fps_txt, fps_txt.get_rect(center=self.fps_rect.center))
+
+        self.draw_box(self.sound_rect, CARD_BG if self.sound_on else BTN_DISABLED)
+        snd_txt = self.font_ui.render("ЗВУК: ВКЛ" if self.sound_on else "ЗВУК: ВЫКЛ", True, TEXT_DARK)
+        self.screen.blit(snd_txt, snd_txt.get_rect(center=self.sound_rect.center))
+
+        self.draw_box(self.res_rect, CARD_BG)
+        res_txt = self.font_ui.render(RESOLUTIONS[self.res_idx][2], True, TEXT_DARK)
+        self.screen.blit(res_txt, res_txt.get_rect(center=self.res_rect.center))
+
+        # Счёт и уровень
+        score_txt = self.font_score.render(fmt_num(self.score), True, TEXT_DARK)
+        self.screen.blit(score_txt, score_txt.get_rect(center=(self.w // 2, int(62 * sc))))
+
+        level, mult, prog, target = self.get_level_info()
+        bar_w = int(280 * sc)
+        bar_h = int(8 * sc)
+        bx = (self.w - bar_w) // 2
+        by = int(98 * sc)
+
+        lvl_txt = self.font_ui.render(f"Уровень {level} (x{fmt_num(mult)})", True, TEXT_DARK)
+        prg_txt = self.font_ui.render(f"{prog} / {target} кликов", True, TEXT_DARK)
+        self.screen.blit(lvl_txt, (bx, by - int(16 * sc)))
+        self.screen.blit(prg_txt, (bx + bar_w - prg_txt.get_width(), by - int(16 * sc)))
+
+        pygame.draw.rect(self.screen, (140, 85, 0), (bx, by, bar_w, bar_h), border_radius=4)
+        fill_w = int(bar_w * (prog / target))
+        if fill_w > 0:
+            pygame.draw.rect(self.screen, (255, 225, 90), (bx, by, fill_w, bar_h), border_radius=4)
+        pygame.draw.rect(self.screen, BORDER_COLOR, (bx, by, bar_w, bar_h), 1, border_radius=4)
+
+        # Центральная монета
+        self.draw_box(self.coin_box, (224, 150, 0), radius=6)
+        is_pressed = pygame.time.get_ticks() < self.coin_pressed_until
+        coin_img = self.coin_small if is_pressed else self.coin_normal
+        self.screen.blit(coin_img, coin_img.get_rect(center=self.coin_box.center))
+
+        # Нижняя панель
+        self.draw_box(self.panel_rect, CARD_BG, radius=6)
+        col_w = self.panel_rect.width // 3
+        stats = [
+            ("Кликов", fmt_num(self.clicks)),
+            ("За клик", f"+{fmt_num(self.click_power * mult)}"),
+            ("Автоклик", f"{fmt_num(self.auto_cps)} /с"),
+        ]
+        for idx, (label, val) in enumerate(stats):
+            cx = self.panel_rect.left + col_w * idx + col_w // 2
+            l_surf = self.font_ui.render(label, True, (110, 75, 20))
+            v_surf = self.font_stat.render(val, True, TEXT_DARK)
+            self.screen.blit(l_surf, l_surf.get_rect(center=(cx, self.panel_rect.top + int(16 * sc))))
+            self.screen.blit(v_surf, v_surf.get_rect(center=(cx, self.panel_rect.top + int(34 * sc))))
+
+        # Кнопки прокачки
+        c1 = BTN_COLOR if self.score >= self.power_cost else BTN_DISABLED
+        self.draw_box(self.btn_power, c1, radius=4)
+        p1 = self.font_ui.render("Сила +1", True, TEXT_DARK)
+        p2 = self.font_ui.render(f"Цена: {fmt_num(self.power_cost)}", True, TEXT_DARK)
+        self.screen.blit(p1, p1.get_rect(center=(self.btn_power.centerx, self.btn_power.top + int(11 * sc))))
+        self.screen.blit(p2, p2.get_rect(center=(self.btn_power.centerx, self.btn_power.top + int(24 * sc))))
+
+        c2 = BTN_COLOR if self.score >= self.auto_cost else BTN_DISABLED
+        self.draw_box(self.btn_auto, c2, radius=4)
+        a1 = self.font_ui.render("Авто +1/с", True, TEXT_DARK)
