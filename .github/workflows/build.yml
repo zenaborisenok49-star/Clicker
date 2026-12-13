@@ -8,8 +8,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install pyinstaller
-      - run: pyinstaller --onefile --noconsole clicker_tk.py
+      - run: pip install pygame-ce pyinstaller
+      - run: pyinstaller --onefile --noconsole --collect-all pygame clicker_tk.py
       - uses: actions/upload-artifact@v4
         with:
           name: Clicker-EXE
